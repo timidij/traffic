@@ -143,6 +143,7 @@ def process_all_traffic_images(request):
     for fname in os.listdir(images_dir):
         if fname.lower().endswith(valid_exts):
             img_path = os.path.join(images_dir, fname)
+            # img_path = "{images_dir}/{fname}"
             with open(img_path, 'rb') as f:
                 img_bytes = f.read()
             prediction = get_prediction_result(img_bytes)
@@ -154,7 +155,7 @@ def process_all_traffic_images(request):
                 }
             else:
                 result = {
-                    'image_path': img_path,
+                    'image_path': f"traffic_images/{fname}",
                     'status': prediction.get('class', 'unknown'),
                     'confidence': prediction.get('confidence', 0)
                 }

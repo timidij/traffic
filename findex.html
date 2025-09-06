@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Traffic-Light Control (stand-alone)</title>
+<style>
+/* --------------  SAME STYLES AS BEFORE  -------------- */
+body{font-family:Arial,Helvetica,sans-serif;margin:0;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#333;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:20px}
+.container{width:100%;max-width:1200px;margin:0 auto}
+header{text-align:center;margin-bottom:30px;color:white;text-shadow:2px 2px 4px rgba(0,0,0,.3)}
+header h1{font-size:2.5rem;margin-bottom:10px}
+header p{font-size:1.1rem;opacity:.9}
+#main-form-container,.results-container{background:white;padding:40px;border-radius:20px;box-shadow:0 15px 35px rgba(0,0,0,.1);margin-bottom:30px}
+.individual-upload-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:25px;margin-top:30px}
+.upload-quadrant{border:3px dashed #007bff;padding:25px;text-align:center;cursor:pointer;transition:all .3s ease;border-radius:15px;background:#f8f9fa;min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.upload-quadrant:hover{border-color:#0056b3;background:#e3f2fd;transform:translateY(-2px)}
+.upload-quadrant.highlight{border-color:#28a745;background:#d4edda}
+.upload-quadrant input[type=file]{display:none}
+.upload-quadrant h3{margin:0 0 15px;color:#007bff;font-size:1.3rem}
+.quadrant-image-preview{max-width:90%;max-height:150px;object-fit:contain;border-radius:8px;margin-top:15px;border:2px solid #dee2e6;display:none}
+.quadrant-image-preview:not([src=""]){display:block}
+.error-message-individual{color:#dc3545;font-size:.9em;margin-top:10px;display:none}
+#overall-error-message{color:#dc3545;margin-top:20px;font-weight:bold;display:none;padding:15px;background:#f8d7da;border-radius:8px}
+.button-container{display:flex;gap:15px;justify-content:center;margin-top:30px;flex-wrap:wrap}
+.control-button{color:white;padding:15px 25px;border:none;border-radius:50px;cursor:pointer;font-size:1.1em;font-weight:600;transition:all .3s ease;min-width:200px}
+#predict-btn{background:linear-gradient(135deg,#007bff,#0056b3)}
+#predict-btn:hover:not(:disabled){transform:translateY(-2px)}
+#predict-btn:disabled{background:#6c757d;cursor:not-allowed}
+#stop-simulation-btn{background:linear-gradient(135deg,#dc3545,#c82333)}
+#timer-mode-btn{background:linear-gradient(135deg,#ffc107,#fd7e14)}
+.mode-indicator{text-align:center;margin:15px 0;padding:10px;border-radius:8px;font-weight:600}
+.mode-smart{background:#d4edda;color:#155724;border:1px solid #c3e6cb}
+.mode-timer{background:#fff3cd;color:#856404;border:1px solid #ffeaa7}
+.results-container{display:none}
+.results-container h2{color:#0056b3;margin-bottom:20px}
+#overall-status-message{font-size:1.3rem;font-weight:600;margin-bottom:30px;padding:15px;border-radius:10px}
+.status-smart{color:#28a745;background:#d4edda}
+.status-timer{color:#fd7e14;background:#fff3cd}
+
+/* intersection grid */
+.intersection-grid{display:grid;grid-template-columns:1fr 1.5fr 1fr;grid-template-rows:1fr 1.5fr 1fr;gap:0;background:#555;border-radius:15px;overflow:hidden;position:relative;max-width:800px;margin:40px auto}
+.intersection-grid::before{content:'';grid-column:2/3;grid-row:2/3;background:#333;border:2px dashed #eee;border-radius:5px;margin:5px}
+.intersection-quadrant{background:#666;color:white;display:flex;flex-direction:column;align-items:center;text-align:center;padding:10px;position:relative}
+#north-approach{grid-area:1/2/2/3;border-bottom:2px dashed #eee;justify-content:flex-end}
+#south-approach{grid-area:3/2/4/3;border-top:2px dashed #eee;justify-content:flex-start}
+#east-approach{grid-area:2/3/3/4;border-left:2px dashed #eee;flex-direction:row;justify-content:flex-start}
+#west-approach{grid-area:2/1/3/2;border-right:2px dashed #eee;flex-direction:row-reverse;justify-content:flex-end}
+.intersection-quadrant h3{margin:5px 0;color:white;font-size:1.1em}
+.quadrant-image{max-width:90%;max-height:90px;object-fit:contain;border-radius:3px;margin-top:5px;border:1px solid #ddd;display:none}
+.quadrant-image:not([src=""]){display:block}
+
+/* traffic lights */
+.traffic-light{position:absolute;width:25px;height:70px;background:#222;border-radius:8px;padding:4px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;z-index:10}
+.traffic-light .light{width:20px;height:20px;border-radius:50%;background:#555;border:1px solid #333}
+.traffic-light .light.red.active{background:#dc3545;box-shadow:0 0 8px #dc3545}
+.traffic-light .light.yellow.active{background:#ffc107;box-shadow:0 0 8px #ffc107}
+.traffic-light .light.green.active{background:#28a745;box-shadow:0 0 8px #28a745}
+.traffic-light.north{top:75%;left:42%;transform:translateX(-50%) rotate(180deg)}
+.traffic-light.south{bottom:75%;left:58%;transform:translateX(-50%) rotate(0deg)}
+.traffic-light.east{top:42%;left:25%;transform:translateY(-50%) rotate(90deg)}
+.traffic-light.west{top:58%;right:25%;transform:translateY(-50%) rotate(-90deg)}
+
+/* countdown */
+#light-countdown{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:2.2rem;font-weight:bold;color:#007bff;background:rgba(255,255,255,.85);border-radius:15px;padding:12px 32px;z-index:100;pointer-events:none;display:none}
+
+/* ACTIVE-MODE bold highlight */
+.control-button.active-mode{
+  font-weight:900;
+  box-shadow:0 0 10px 3px #fd7e14;
+  transform:scale(1.05);
+}
+/* responsive */
+@media(max-width:768px){
+  .individual-upload-grid{grid-template-columns:1fr}
+  .upload-quadrant{min-height:180px;padding:20px}
+  #main-form-container{padding:25px}
+  .intersection-grid{grid-template-columns:1fr;grid-template-rows:repeat(4,auto);max-width:100%;padding:10px}
+  .intersection-grid::before{display:none}
+  .intersection-quadrant{flex-direction:column;margin-bottom:10px;padding:15px;border-bottom:1px dashed #ccc}
+  #west-approach{border-bottom:none}
+  .traffic-light{position:static;transform:none;margin:10px auto;width:30px;height:80px}
+  .button-container{flex-direction:column;align-items:center}
+  .control-button{width:100%;max-width:250px}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🚦 Traffic Light Control System</h1>
+    <p>Choose between AI-based or Timer-based simulation modes</p>
+  </header>
+
+  <!--  CONTROL PANEL  -->
+  <div id="main-form-container">
+    <h2 style="text-align:center;color:#0056b3;margin-bottom:20px;">Traffic Light Control Panel</h2>
+
+    <!--  IMAGE UPLOADS  -->
+    <div class="individual-upload-grid">
+      <div class="upload-quadrant" id="drop-area-north">
+        <h3>📍 North Approach</h3>
+        <p>Drag & drop or click to upload</p>
+        <input type="file" id="file-input-north" accept="image/*">
+        <img class="quadrant-image-preview" id="preview-north" alt="">
+        <div class="error-message-individual" id="error-north"></div>
+      </div>
+      <div class="upload-quadrant" id="drop-area-south">
+        <h3>📍 South Approach</h3>
+        <input type="file" id="file-input-south" accept="image/*">
+        <img class="quadrant-image-preview" id="preview-south" alt="">
+        <div class="error-message-individual" id="error-south"></div>
+      </div>
+      <div class="upload-quadrant" id="drop-area-east">
+        <h3>📍 East Approach</h3>
+        <input type="file" id="file-input-east" accept="image/*">
+        <img class="quadrant-image-preview" id="preview-east" alt="">
+        <div class="error-message-individual" id="error-east"></div>
+      </div>
+      <div class="upload-quadrant" id="drop-area-west">
+        <h3>📍 West Approach</h3>
+        <input type="file" id="file-input-west" accept="image/*">
+        <img class="quadrant-image-preview" id="preview-west" alt="">
+        <div class="error-message-individual" id="error-west"></div>
+      </div>
+    </div>
+
+    <div id="overall-error-message"></div>
+
+    <div class="mode-indicator mode-smart" id="mode-indicator">
+      🔄 AI Mode: Upload images for smart traffic detection
+    </div>
+
+    <div class="button-container">
+      <button id="predict-btn" class="control-button">🚦 Start AI Simulation</button>
+      <button id="timer-mode-btn" class="control-button">⏰ Start Timer Mode</button>
+      <button id="stop-simulation-btn" class="control-button" style="display:none;">⏹️ Stop Simulation</button>
+    </div>
+  </div>
+
+  <!--  RESULTS / INTERSECTION  -->
+  <div class="results-container" id="results-container">
+    <h2>🛣️ Intersection Status</h2>
+    <p id="overall-status-message" class="status-smart">Ready to simulate traffic flow...</p>
+
+    <div class="intersection-grid">
+      <div class="intersection-quadrant" id="north-approach">
+        <h3>North</h3>
+        <img class="quadrant-image" id="img-north" alt="">
+        <p>Status: <span id="status-north">Waiting...</span></p>
+        <p>Confidence: <span id="confidence-north">-</span></p>
+      </div>
+      <div class="traffic-light north" id="light-north">
+        <div class="light red"></div><div class="light yellow"></div><div class="light green"></div>
+      </div>
+
+      <div class="intersection-quadrant" id="west-approach">
+        <h3>West</h3>
+        <img class="quadrant-image" id="img-west" alt="">
+        <p>Status: <span id="status-west">Waiting...</span></p>
+        <p>Confidence: <span id="confidence-west">-</span></p>
+      </div>
+      <div class="traffic-light west" id="light-west">
+        <div class="light red"></div><div class="light yellow"></div><div class="light green"></div>
+      </div>
+
+      <div class="intersection-quadrant" id="east-approach">
+        <h3>East</h3>
+        <img class="quadrant-image" id="img-east" alt="">
+        <p>Status: <span id="status-east">Waiting...</span></p>
+        <p>Confidence: <span id="confidence-east">-</span></p>
+      </div>
+      <div class="traffic-light east" id="light-east">
+        <div class="light red"></div><div class="light yellow"></div><div class="light green"></div>
+      </div>
+
+      <div class="intersection-quadrant" id="south-approach">
+        <h3>South</h3>
+        <img class="quadrant-image" id="img-south" alt="">
+        <p>Status: <span id="status-south">Waiting...</span></p>
+        <p>Confidence: <span id="confidence-south">-</span></p>
+      </div>
+      <div class="traffic-light south" id="light-south">
+        <div class="light red"></div><div class="light yellow"></div><div class="light green"></div>
+      </div>
+
+      <div id="light-countdown"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   FAIR ROUND-ROBIN  –  every lane with traffic gets 1 green
+   ========================================================= */
+const DIRECTIONS = ['north','south','east','west'];
+const GREEN_TIME  = 5;   // seconds
+const YELLOW_TIME =  2;   // seconds
+const BATCH_REFRESH = 20; // AI new batch
+
+let trafficImageData = [];
+let aiModeActive  = false;
+let timerModeActive= false;
+let currentPhase  = 'ALL_RED';   // ALL_RED, N_GREEN, N_YELLOW …
+let phaseTimer    = null;
+let batchRefreshTimer = null;
+let phaseStartTime = 0;
+let currentTrafficDemand = {north:false,south:false,east:false,west:false};
+
+/* ----------  tiny queue helper  ---------- */
+let fairQueue = [];          // lanes that still need service this cycle
+let cycleLanes = [];         // snapshot of lanes at start of cycle
+
+/* ----------  DOM short cuts  ---------- */
+const predictBtn     = document.getElementById('predict-btn');
+const timerModeBtn   = document.getElementById('timer-mode-btn');
+const stopBtn        = document.getElementById('stop-simulation-btn');
+const resultsBox     = document.getElementById('results-container');
+const statusMsg      = document.getElementById('overall-status-message');
+const countdownBox   = document.getElementById('light-countdown');
+
+/* ----------  light control  ---------- */
+function setLights(n,s,e,w,msg){
+  DIRECTIONS.forEach(dir=>{
+    document.getElementById(`light-${dir}`).querySelectorAll('.light').forEach(l=>l.classList.remove('active'));
+    const col = {north:n,south:s,east:e,west:w}[dir];
+    if(col) document.getElementById(`light-${dir}`).querySelector(`.${col}`).classList.add('active');
+  });
+  if(msg) statusMsg.textContent = msg;
+}
+
+/* ----------  fetch JSON  ---------- */
+async function fetchJSON(){
+  const res = await fetch('traffic_images_results.json');
+  trafficImageData = await res.json();
+}
+
+/* ----------  random batch  ---------- */
+function getRandomBatch(){
+  if(trafficImageData.length<4) return [];
+  const shuffled = [...trafficImageData].sort(()=>Math.random()-0.5);
+  return shuffled.slice(0,4);
+}
+function displayBatch(batch){
+  DIRECTIONS.forEach((dir,i)=>{
+    const inf = batch[i];
+    if(!inf) return;
+    document.getElementById(`img-${dir}`).src = inf.image_path.replace(/\\/g,'/');
+    document.getElementById(`img-${dir}`).style.display = 'block';
+    document.getElementById(`status-${dir}`).textContent = inf.status;
+    document.getElementById(`confidence-${dir}`).textContent = (inf.confidence*100).toFixed(2)+'%';
+  });
+  // rebuild demand
+  currentTrafficDemand = {};
+  DIRECTIONS.forEach((dir,i)=>{
+    const st = batch[i]?.status?.toLowerCase();
+    currentTrafficDemand[dir] = (st==='traffic'||st==='vehicle');
+  });
+}
+
+/* ----------  rebuild fair queue  ---------- */
+function buildNewCycle(){
+  cycleLanes = [];
+  if(currentTrafficDemand.north) cycleLanes.push('N_GREEN');
+  if(currentTrafficDemand.south) cycleLanes.push('S_GREEN');
+  if(currentTrafficDemand.east)  cycleLanes.push('E_GREEN');
+  if(currentTrafficDemand.west)  cycleLanes.push('W_GREEN');
+  fairQueue = [...cycleLanes];
+}
+
+/* ----------  state machine WITH yellow + fair queue  ---------- */
+function nextPhase(){
+  const elapsed = (Date.now() - phaseStartTime)/1000; // seconds
+  let nxt = currentPhase;
+
+  /* decide next */
+  if(currentPhase==='ALL_RED'){
+    if(fairQueue.length) { nxt=fairQueue[0]; phaseStartTime=Date.now(); }
+    else { buildNewCycle(); nxt=fairQueue.length?fairQueue[0]:'ALL_RED'; phaseStartTime=Date.now(); }
+  }else if(currentPhase.endsWith('_GREEN')){
+    if(elapsed >= GREEN_TIME) { nxt=currentPhase.replace('_GREEN','_YELLOW'); phaseStartTime=Date.now(); }
+  }else if(currentPhase.endsWith('_YELLOW')){
+    if(elapsed >= YELLOW_TIME) {
+      // remove served lane from head of queue
+      if(fairQueue.length) fairQueue.shift();
+      nxt='ALL_RED'; phaseStartTime=Date.now();
+    }
+  }
+
+  if(nxt!==currentPhase) currentPhase=nxt;
+
+  /* apply lights */
+  if(currentPhase==='N_GREEN')      { setLights('red','green','red','red','North Green'); }
+  else if(currentPhase==='N_YELLOW'){ setLights('red','yellow','red','red','North Yellow'); }
+  else if(currentPhase==='S_GREEN') { setLights('green','red','red','red','South Green'); }
+  else if(currentPhase==='S_YELLOW'){ setLights('yellow','red','red','red','South Yellow'); }
+  else if(currentPhase==='E_GREEN') { setLights('red','red','red','green','East Green'); }
+  else if(currentPhase==='E_YELLOW'){ setLights('red','red','red','yellow','East Yellow'); }
+  else if(currentPhase==='W_GREEN') { setLights('red','red','green','red','West Green'); }
+  else if(currentPhase==='W_YELLOW'){ setLights('red','red','yellow','red','West Yellow'); }
+  else                                { setLights('red','red','red','red','All Red'); }
+
+  /* ---------- countdown ---------- */
+  let left=0;
+  if(currentPhase.endsWith('_GREEN')) left= Math.ceil(GREEN_TIME - elapsed);
+  else if(currentPhase.endsWith('_YELLOW')) left= Math.ceil(YELLOW_TIME - elapsed);
+  else left=0;
+  if(left>0){
+    countdownBox.textContent=left+' s';
+    countdownBox.style.display='block';
+  }else{
+    countdownBox.style.display='none';
+  }
+}
+
+/* ----------  simulation runners  ---------- */
+function startSim(){
+  if(phaseTimer) clearInterval(phaseTimer);
+  buildNewCycle();
+  currentPhase='ALL_RED'; phaseStartTime=Date.now();
+  setLights('red','red','red','red','Starting...');
+  resultsBox.style.display='block';
+  stopBtn.style.display='inline-block';
+  predictBtn.style.display='none';
+  phaseTimer = setInterval(nextPhase,200);
+}
+function stopSim(){
+  clearInterval(phaseTimer); phaseTimer=null;
+  setLights('red','red','red','red','Simulation Stopped.');
+  countdownBox.style.display='none';
+  stopBtn.style.display='none';
+  predictBtn.style.display='inline-block';
+  predictBtn.classList.remove('active-mode');
+  timerModeBtn.classList.remove('active-mode');
+}
+
+/* ----------  button actions  ---------- */
+predictBtn.onclick = async ()=>{
+  aiModeActive=true; timerModeActive=false;
+  predictBtn.disabled = timerModeBtn.disabled = true;
+  stopBtn.style.display='inline-block';
+  predictBtn.classList.add('active-mode');
+  await fetchJSON();
+  const batch = getRandomBatch();
+  if(batch.length===4){
+    displayBatch(batch);
+    startSim();
+    /* auto-refresh new batch every 30 s */
+    let cnt=BATCH_REFRESH;
+    batchRefreshTimer = setInterval(()=>{
+      cnt--;
+      if(cnt<=0){ displayBatch(getRandomBatch()); cnt=BATCH_REFRESH; }
+    },1000);
+  }
+};
+timerModeBtn.onclick = ()=>{
+  aiModeActive=false; timerModeActive=true;
+  predictBtn.disabled = timerModeBtn.disabled = true;
+  stopBtn.style.display='inline-block';
+  timerModeBtn.classList.add('active-mode');
+  currentTrafficDemand={north:true,south:true,east:true,west:true};
+  startSim();
+};
+stopBtn.onclick = ()=>{
+  stopSim(); clearInterval(batchRefreshTimer);
+  predictBtn.disabled = timerModeBtn.disabled = false;
+};
+
+/* ----------  file-upload helpers (optional)  ---------- */
+DIRECTIONS.forEach(dir=>{
+  const dropArea = document.getElementById(`drop-area-${dir}`);
+  const input    = document.getElementById(`file-input-${dir}`);
+  const preview  = document.getElementById(`preview-${dir}`);
+  dropArea.onclick = ()=>input.click();
+  input.onchange = e=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = ev=>{
+      preview.src = ev.target.result;
+      preview.style.display='block';
+      document.getElementById(`img-${dir}`).src = ev.target.result;
+      document.getElementById(`img-${dir}`).style.display='block';
+      document.getElementById(`status-${dir}`).textContent='Manual';
+      document.getElementById(`confidence-${dir}`).textContent='100%';
+      currentTrafficDemand[dir]=true;
+      predictBtn.disabled = false;
+    };
+    reader.readAsDataURL(file);
+  };
+});
+</script>
+
+</body>
+</html>
